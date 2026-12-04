@@ -69,14 +69,14 @@ class ProcessExecutionManager(ExecutionManagerBase):
 
     def _log_stdout(self, stdout):
         for line in iter(stdout.readline, b""):
-            line = line.decode("UTF8", "replace").strip()
+            line = line.decode("UTF8", "replace").rstrip("\r\n")
             self._logger.msg_proc.emit(line)
             self._logger.msg_standard_execution.emit({"type": "stdout", "data": line})
         stdout.close()
 
     def _log_stderr(self, stderr):
         for line in iter(stderr.readline, b""):
-            line = line.decode("UTF8", "replace").strip()
+            line = line.decode("UTF8", "replace").rstrip("\r\n")
             self._logger.msg_proc_error.emit(line)
             self._logger.msg_standard_execution.emit({"type": "stderr", "data": line})
         stderr.close()
