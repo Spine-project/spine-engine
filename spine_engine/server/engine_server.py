@@ -85,7 +85,7 @@ class EngineServer(threading.Thread):
         # returning from the constructor. This prevents clients from
         # attempting to connect before the server is ready.
         if not self._ready.wait(timeout=10):
-            raise RuntimeError("EngineServer failed to start within 5 seconds")
+            raise RuntimeError("EngineServer failed to start within 10 seconds")
         if self._startup_error is not None:
             raise self._startup_error
 
@@ -118,11 +118,11 @@ class EngineServer(threading.Thread):
             poller.register(frontend, zmq.POLLIN)
             poller.register(backend, zmq.POLLIN)
             poller.register(ctrl_msg_listener, zmq.POLLIN)
-            self._ready.set()
         except Exception as e:
             self._startup_error = e
-            self._ready.set()
             return
+        finally:
+            self._ready.set()
         workers = dict()
         project_dirs = dict()  # Mapping of job Id to an abs. path to a project directory ready for execution
         persistent_exec_mngr_q = queue.Queue()
