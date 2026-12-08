@@ -20,6 +20,7 @@ import queue
 import threading
 from typing import Literal, TypeAlias
 import uuid
+import time
 import zmq
 from zmq.auth.thread import ThreadAuthenticator
 from spine_engine.server.persistent_execution_service import PersistentExecutionService
@@ -93,7 +94,8 @@ class EngineServer(threading.Thread):
         """Closes the server by sending a KILL message to this thread using a PAIR socket."""
         if self.auth is not None:
             self.auth.stop()
-            self.auth.join(timeout=5)
+            while self.auth.is_alive():
+                time.sleep(0.01)
         self.ctrl_msg_sender.send(b"KILL")
         self.join()  # Wait for the thread to finish and sockets to close
         self.ctrl_msg_sender.close()  # Close this in the same thread that it was created in
