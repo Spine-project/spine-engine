@@ -20,6 +20,7 @@ import queue
 import threading
 from typing import Literal, TypeAlias
 import uuid
+import time
 import zmq
 from zmq.auth.thread import ThreadAuthenticator
 from spine_engine.server.persistent_execution_service import PersistentExecutionService
@@ -52,6 +53,8 @@ class EngineServer(threading.Thread):
             sec_folder: Folder, where security files have been stored.
         """
         super().__init__(target=self.serve, name="EngineServerThread")
+        self._ready = threading.Event()
+        self._startup_error = None
         if sec_model == ServerSecurityModel.NONE:
             self._sec_model_state = ServerSecurityModel.NONE
         elif sec_model == ServerSecurityModel.STONEHOUSE:
@@ -78,18 +81,25 @@ class EngineServer(threading.Thread):
         self.ctrl_msg_sender = self._zmq_context.socket(zmq.PAIR)
         self.ctrl_msg_sender.bind("inproc://ctrl_msg")  # inproc:// transport requires a bind() before connect()
         self.persistent_exec_mngrs = dict()
-        self.start()  # Start serving
+        self.start()
+        # Wait until serve() has created and bound all sockets before
+        # returning from the constructor. This prevents clients from
+        # attempting to connect before the server is ready.
+        if not self._ready.wait(timeout=10):
+            raise RuntimeError("EngineServer failed to start within 10 seconds")
+        if self._startup_error is not None:
+            raise self._startup_error
 
     def close(self) -> None:
         """Closes the server by sending a KILL message to this thread using a PAIR socket."""
         if self.auth is not None:
             self.auth.stop()
             while self.auth.is_alive():
-                pass
+                time.sleep(0.01)
         self.ctrl_msg_sender.send(b"KILL")
         self.join()  # Wait for the thread to finish and sockets to close
         self.ctrl_msg_sender.close()  # Close this in the same thread that it was created in
-        self._zmq_context.term()
+        self._zmq_context.destroy(linger=0)
 
     def serve(self) -> None:
         """Creates the required sockets, which are polled asynchronously. The ROUTER socket handles communicating
@@ -103,17 +113,17 @@ class EngineServer(threading.Thread):
             ctrl_msg_listener = self._zmq_context.socket(zmq.PAIR)
             ctrl_msg_listener.connect("inproc://ctrl_msg")
             if self._sec_model_state == ServerSecurityModel.STONEHOUSE:
-                try:
-                    self.auth = self.enable_stonehouse_security(frontend)
-                except ValueError:
-                    raise
+                self.auth = self.enable_stonehouse_security(frontend)
             frontend.bind(self.protocol + "://*:" + str(self.port))
             poller = zmq.Poller()
             poller.register(frontend, zmq.POLLIN)
             poller.register(backend, zmq.POLLIN)
             poller.register(ctrl_msg_listener, zmq.POLLIN)
         except Exception as e:
-            raise ValueError(f"Initializing serve() failed due to exception: {e}")
+            self._startup_error = e
+            return
+        finally:
+            self._ready.set()
         workers = dict()
         project_dirs = dict()  # Mapping of job Id to an abs. path to a project directory ready for execution
         persistent_exec_mngr_q = queue.Queue()
@@ -240,9 +250,9 @@ class EngineServer(threading.Thread):
                 print(f"[DEBUG] EngineServer.serve() exception: {type(e)} serving failed, exception: {e}")
                 break
         # Close sockets
-        ctrl_msg_listener.close()
-        frontend.close()
-        backend.close()
+        ctrl_msg_listener.close(linger=0)
+        frontend.close(linger=0)
+        backend.close(linger=0)
 
     def kill_persistent_exec_mngrs(self) -> None:
         """Kills all persistent (execution) manager processes."""
