@@ -93,12 +93,11 @@ class EngineServer(threading.Thread):
         """Closes the server by sending a KILL message to this thread using a PAIR socket."""
         if self.auth is not None:
             self.auth.stop()
-            while self.auth.is_alive():
-                pass
+            self.auth.join(timeout=5)
         self.ctrl_msg_sender.send(b"KILL")
         self.join()  # Wait for the thread to finish and sockets to close
         self.ctrl_msg_sender.close()  # Close this in the same thread that it was created in
-        self._zmq_context.term()
+        self._zmq_context.destroy(linger=0)
 
     def serve(self) -> None:
         """Creates the required sockets, which are polled asynchronously. The ROUTER socket handles communicating
@@ -249,9 +248,9 @@ class EngineServer(threading.Thread):
                 print(f"[DEBUG] EngineServer.serve() exception: {type(e)} serving failed, exception: {e}")
                 break
         # Close sockets
-        ctrl_msg_listener.close()
-        frontend.close()
-        backend.close()
+        ctrl_msg_listener.close(linger=0)
+        frontend.close(linger=0)
+        backend.close(linger=0)
 
     def kill_persistent_exec_mngrs(self) -> None:
         """Kills all persistent (execution) manager processes."""
