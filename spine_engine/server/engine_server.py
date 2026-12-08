@@ -105,9 +105,7 @@ class EngineServer(threading.Thread):
         with clients, DEALER sockets are for communicating with the backend processes and PAIR sockets are for
         internal server control messages."""
         try:
-            print("serve: creating frontend", flush=True)
             frontend = self._zmq_context.socket(zmq.ROUTER)
-            print("serve: creating backend", flush=True)
             backend = self._zmq_context.socket(zmq.DEALER)
             backend.bind("inproc://backend")
             # Socket for internal control input (i.e. killing the server)
@@ -115,9 +113,7 @@ class EngineServer(threading.Thread):
             ctrl_msg_listener.connect("inproc://ctrl_msg")
             if self._sec_model_state == ServerSecurityModel.STONEHOUSE:
                 self.auth = self.enable_stonehouse_security(frontend)
-            print(f"serve: binding frontend to {self.protocol}://*:{self.port}", flush=True)
             frontend.bind(self.protocol + "://*:" + str(self.port))
-            print("serve: frontend bind succeeded", flush=True)
             poller = zmq.Poller()
             poller.register(frontend, zmq.POLLIN)
             poller.register(backend, zmq.POLLIN)
