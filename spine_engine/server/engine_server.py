@@ -100,7 +100,6 @@ class EngineServer(threading.Thread):
         self.join()  # Wait for the thread to finish and sockets to close
         self.ctrl_msg_sender.close()  # Close this in the same thread that it was created in
         self._zmq_context.destroy(linger=0)
-        time.sleep(1)
 
     def serve(self) -> None:
         """Creates the required sockets, which are polled asynchronously. The ROUTER socket handles communicating
